@@ -1421,7 +1421,7 @@ service cloud.firestore {
     const IS_PREVIEW = false; // Mode Produksi Aktif (Firebase + Google Drive)
 
     const firebaseConfig = {
-      apiKey: "AIzaSyD_P2v0ZvshbjMQeEMRyoc90xZFlgilmNE",
+      apiKey: "AIzaSyD_P2v0ZvshbjMQeEMRyoc9OxZFlgilmNE",
       authDomain: "rpm-deep-learning-studio.firebaseapp.com",
       projectId: "rpm-deep-learning-studio",
       storageBucket: "rpm-deep-learning-studio.firebasestorage.app",
@@ -6638,6 +6638,34 @@ ${JSON.stringify({ [componentKey]: getNestedValueByPath(freshAnalysis, component
       showToast(`Font dokumen dikunci ke: ${sel.value} 11pt`, "type");
     };
 
+    function syncDirectEditToState(target) {
+      if (!appState.isEditingPreview || !appState.rpmData || !target) return;
+      const val = target.innerText.replace(/\r\n/g, '\n');
+      const path = target.getAttribute('data-edit-path');
+      const profileKey = target.getAttribute('data-profile-key');
+      const commaArrayPath = target.getAttribute('data-edit-array-comma');
+
+      if (path) {
+        setNestedValueByPath(appState.rpmData, path, val);
+      } else if (commaArrayPath) {
+        const arr = val.split(',').map(s => s.trim()).filter(Boolean);
+        setNestedValueByPath(appState.rpmData, commaArrayPath, arr);
+      } else if (profileKey) {
+        appState.rpmData.profileSnapshot = appState.rpmData.profileSnapshot || snapshotTeacherProfile(appState.currentUser);
+        appState.rpmData.profileSnapshot[profileKey] = val;
+      }
+    }
+
+    function bindDirectEditListeners() {
+      const wrapper = document.getElementById('a4ZoomWrapper');
+      if (!wrapper || wrapper.dataset.directEditBound === '1') return;
+      wrapper.dataset.directEditBound = '1';
+      wrapper.addEventListener('input', (e) => {
+        const el = e.target?.closest?.('[data-editable="true"]');
+        if (el) syncDirectEditToState(el);
+      });
+    }
+
     window.toggleDirectEdit = function() {
       appState.isEditingPreview = !appState.isEditingPreview;
       const ws = document.getElementById('a4Workspace');
@@ -6645,7 +6673,7 @@ ${JSON.stringify({ [componentKey]: getNestedValueByPath(freshAnalysis, component
       if (ws) ws.classList.toggle('editable-active', appState.isEditingPreview);
       if (lbl) lbl.textContent = appState.isEditingPreview ? "Edit: ON" : "Edit: OFF";
       renderDocumentPreview();
-      showToast(appState.isEditingPreview ? "Mode edit langsung aktif. Klik teks pada kertas A4 untuk menyunting." : "Mode edit langsung dimatikan.", "pencil");
+      showToast(appState.isEditingPreview ? "Mode edit langsung aktif. Klik teks pada kertas A4 untuk menyunting." : "Mode edit langsung dimatikan dan perubahan disimpan ke dokumen.", "pencil");
     };
 
     function renderDocumentPreview() {
@@ -6654,23 +6682,26 @@ ${JSON.stringify({ [componentKey]: getNestedValueByPath(freshAnalysis, component
       const activeProfile = appState.currentUser || PREVIEW_DUMMY_GURU[0];
       const u = d?.profileSnapshot ? { ...activeProfile, ...d.profileSnapshot } : activeProfile;
       if (!wrapper || !d) return;
+      bindDirectEditListeners();
       // Internal traceability and QC remain in appState only; they are intentionally excluded from RPM documents.
 
       const ce = appState.isEditingPreview ? 'contenteditable="true" data-editable="true"' : '';
+      const ed = (path) => ce ? `${ce} data-edit-path="${path}"` : '';
+      const edProf = (key) => ce ? `${ce} data-profile-key="${key}"` : '';
       const kerangkaRows = [
-        `<tr><td class="rpm-sub-cell" style="width:24%;">Praktik Pedagogis</td><td ${ce}>${escapeHtml(d.kerangka?.praktikPedagogis || '')}</td></tr>`,
-        `<tr><td class="rpm-sub-cell">Lingkungan Pembelajaran</td><td ${ce}>${escapeHtml(d.kerangka?.lingkunganPembelajaran || '')}</td></tr>`
+        `<tr><td class="rpm-sub-cell" style="width:24%;">Praktik Pedagogis</td><td ${ed('kerangka.praktikPedagogis')}>${escapeHtml(d.kerangka?.praktikPedagogis || '')}</td></tr>`,
+        `<tr><td class="rpm-sub-cell">Lingkungan Pembelajaran</td><td ${ed('kerangka.lingkunganPembelajaran')}>${escapeHtml(d.kerangka?.lingkunganPembelajaran || '')}</td></tr>`
       ];
       if (d.kerangka?.pemanfaatanDigital) {
-        kerangkaRows.push(`<tr><td class="rpm-sub-cell">Pemanfaatan Digital</td><td ${ce}>${escapeHtml(d.kerangka.pemanfaatanDigital)}</td></tr>`);
+        kerangkaRows.push(`<tr><td class="rpm-sub-cell">Pemanfaatan Digital</td><td ${ed('kerangka.pemanfaatanDigital')}>${escapeHtml(d.kerangka.pemanfaatanDigital)}</td></tr>`);
       }
       if (d.kerangka?.kemitraanPembelajaran) {
-        kerangkaRows.push(`<tr><td class="rpm-sub-cell">Kemitraan Pembelajaran</td><td ${ce}>${escapeHtml(d.kerangka.kemitraanPembelajaran)}</td></tr>`);
+        kerangkaRows.push(`<tr><td class="rpm-sub-cell">Kemitraan Pembelajaran</td><td ${ed('kerangka.kemitraanPembelajaran')}>${escapeHtml(d.kerangka.kemitraanPembelajaran)}</td></tr>`);
       }
 
-      const renderStepList = (steps) => {
+      const renderStepList = (steps, phaseKey) => {
         if (!Array.isArray(steps) || steps.length === 0) return "";
-        return `<ol class="rpm-list">${steps.map(s => `<li ${ce}>${escapeHtml(s.text)} <span class="rpm-tag">[${escapeHtml(s.tag)}]</span></li>`).join('')}</ol>`;
+        return `<ol class="rpm-list">${steps.map((s, idx) => `<li><span ${ed(`kegiatan.${phaseKey}.${idx}.text`)}>${escapeHtml(s.text)}</span> <span class="rpm-tag">[${escapeHtml(s.tag)}]</span></li>`).join('')}</ol>`;
       };
 
       const l1 = d.lampiran1 || {};
@@ -6681,33 +6712,33 @@ ${JSON.stringify({ [componentKey]: getNestedValueByPath(freshAnalysis, component
       wrapper.innerHTML = `
         <!-- HALAMAN 1: RENCANA PELAKSANAAN PEMBELAJARAN (INTI) -->
         <div class="a4-sheet">
-          <div class="rpm-doc-title" ${ce}>RENCANA PELAKSANAAN PEMBELAJARAN (PEMBELAJARAN MENDALAM)</div>
+          <div class="rpm-doc-title">RENCANA PELAKSANAAN PEMBELAJARAN (PEMBELAJARAN MENDALAM)</div>
           <table class="rpm-meta-table">
-            <tr><td style="width:24%;font-weight:700;">Sekolah</td><td style="width:2%;">:</td><td ${ce}>${escapeHtml(u.namaSekolah || '')}</td></tr>
-            <tr><td style="font-weight:700;">Nama Guru</td><td>:</td><td ${ce}>${escapeHtml(u.namaGuru || '')}</td></tr>
-            <tr><td style="font-weight:700;">Mata Pelajaran</td><td>:</td><td ${ce}>${escapeHtml(u.mataPelajaran || '')}</td></tr>
-            <tr><td style="font-weight:700;">Materi / Pokok Materi</td><td>:</td><td ${ce}>${escapeHtml(d.materi || '')}</td></tr>
-            <tr><td style="font-weight:700;">Kelas / Semester / Tahun Pelajaran</td><td>:</td><td ${ce}>${escapeHtml([d.kelas || '', d.semester ? `Semester ${d.semester}` : '', d.tahunPelajaran || ''].filter(Boolean).join(' / '))}</td></tr>
-            <tr><td style="font-weight:700;">Alokasi Waktu</td><td>:</td><td ${ce}>${escapeHtml(d.alokasiWaktu || '')}</td></tr>
+            <tr><td style="width:24%;font-weight:700;">Sekolah</td><td style="width:2%;">:</td><td ${edProf('namaSekolah')}>${escapeHtml(u.namaSekolah || '')}</td></tr>
+            <tr><td style="font-weight:700;">Nama Guru</td><td>:</td><td ${edProf('namaGuru')}>${escapeHtml(u.namaGuru || '')}</td></tr>
+            <tr><td style="font-weight:700;">Mata Pelajaran</td><td>:</td><td ${edProf('mataPelajaran')}>${escapeHtml(u.mataPelajaran || '')}</td></tr>
+            <tr><td style="font-weight:700;">Materi / Pokok Materi</td><td>:</td><td ${ed('materi')}>${escapeHtml(d.materi || '')}</td></tr>
+            <tr><td style="font-weight:700;">Kelas / Semester / Tahun Pelajaran</td><td>:</td><td><span ${ed('kelas')}>${escapeHtml(d.kelas || '')}</span>${d.semester ? ` / Semester <span ${ed('semester')}>${escapeHtml(d.semester)}</span>` : ''}${d.tahunPelajaran ? ` / <span ${ed('tahunPelajaran')}>${escapeHtml(d.tahunPelajaran)}</span>` : ''}</td></tr>
+            <tr><td style="font-weight:700;">Alokasi Waktu</td><td>:</td><td ${ed('alokasiWaktu')}>${escapeHtml(d.alokasiWaktu || '')}</td></tr>
           </table>
 
           <table class="rpm-table">
             <tr>
               <td class="rpm-section-cell" rowspan="3" style="width:20%;">Identifikasi</td>
               <td class="rpm-sub-cell" style="width:24%;">Peserta Didik</td>
-              <td ${ce}>${escapeHtml(d.pesertaDidik || '')}</td>
+              <td ${ed('pesertaDidik')}>${escapeHtml(d.pesertaDidik || '')}</td>
             </tr>
             <tr>
               <td class="rpm-sub-cell">Karakteristik Materi</td>
-              <td ${ce}>${escapeHtml(d.karakteristikMateri || '')}</td>
+              <td ${ed('karakteristikMateri')}>${escapeHtml(d.karakteristikMateri || '')}</td>
             </tr>
             <tr>
               <td class="rpm-sub-cell">Dimensi Profil Lulusan (DPL)</td>
-              <td ${ce}>${escapeHtml((d.dpl || []).join(', '))}</td>
+              <td ${ce ? `${ce} data-edit-array-comma="dpl"` : ''}>${escapeHtml((d.dpl || []).join(', '))}</td>
             </tr>
             <tr>
               <td class="rpm-section-cell">Tujuan Pembelajaran</td>
-              <td colspan="2" ${ce}>${escapeHtml(d.tujuanPembelajaran || '')}</td>
+              <td colspan="2" ${ed('tujuanPembelajaran')}>${escapeHtml(d.tujuanPembelajaran || '')}</td>
             </tr>
             <tr>
               <td class="rpm-section-cell" rowspan="${kerangkaRows.length}">Kerangka Pembelajaran</td>
@@ -6718,55 +6749,55 @@ ${JSON.stringify({ [componentKey]: getNestedValueByPath(freshAnalysis, component
               <td class="rpm-sub-cell" colspan="2">Memahami</td>
             </tr>
             <tr>
-              <td colspan="2">${renderStepList(d.kegiatan?.memahami)}<div class="mt-2 text-xs font-bold">Pemetaan SOLO: ${escapeHtml(compactSOLOPhaseText(d.kegiatan?.soloPerPhase?.memahami))}</div></td>
+              <td colspan="2">${renderStepList(d.kegiatan?.memahami, 'memahami')}<div class="mt-2 text-xs font-bold">Pemetaan SOLO: ${escapeHtml(compactSOLOPhaseText(d.kegiatan?.soloPerPhase?.memahami))}</div></td>
             </tr>
             <tr>
               <td class="rpm-sub-cell" colspan="2">Mengaplikasi</td>
             </tr>
             <tr>
-              <td colspan="2">${renderStepList(d.kegiatan?.mengaplikasi)}<div class="mt-2 text-xs font-bold">Pemetaan SOLO: ${escapeHtml(compactSOLOPhaseText(d.kegiatan?.soloPerPhase?.mengaplikasi || d.kegiatan?.mengaplikasiSolo))}</div></td>
+              <td colspan="2">${renderStepList(d.kegiatan?.mengaplikasi, 'mengaplikasi')}<div class="mt-2 text-xs font-bold">Pemetaan SOLO: ${escapeHtml(compactSOLOPhaseText(d.kegiatan?.soloPerPhase?.mengaplikasi || d.kegiatan?.mengaplikasiSolo))}</div></td>
             </tr>
             <tr>
               <td class="rpm-sub-cell" colspan="2">Merefleksi</td>
             </tr>
             <tr>
-              <td colspan="2">${renderStepList(d.kegiatan?.merefleksi)}<div class="mt-2 text-xs font-bold">Pemetaan SOLO: ${escapeHtml(compactSOLOPhaseText(d.kegiatan?.soloPerPhase?.merefleksi))}</div></td>
+              <td colspan="2">${renderStepList(d.kegiatan?.merefleksi, 'merefleksi')}<div class="mt-2 text-xs font-bold">Pemetaan SOLO: ${escapeHtml(compactSOLOPhaseText(d.kegiatan?.soloPerPhase?.merefleksi))}</div></td>
             </tr>
             <tr>
               <td class="rpm-section-cell">Media Pembelajaran</td>
-              <td colspan="2" ${ce}>${escapeHtml(d.mediaPembelajaran || '')}</td>
+              <td colspan="2" ${ed('mediaPembelajaran')}>${escapeHtml(d.mediaPembelajaran || '')}</td>
             </tr>
             <tr>
               <td class="rpm-section-cell" rowspan="3">Asesmen</td>
               <td class="rpm-sub-cell">Asesmen Awal</td>
-              <td ${ce}>${escapeHtml(d.asesmen?.awal || '')}</td>
+              <td ${ed('asesmen.awal')}>${escapeHtml(d.asesmen?.awal || '')}</td>
             </tr>
             <tr>
               <td class="rpm-sub-cell">Asesmen Proses</td>
-              <td ${ce}>${escapeHtml(d.asesmen?.proses || '')}</td>
+              <td ${ed('asesmen.proses')}>${escapeHtml(d.asesmen?.proses || '')}</td>
             </tr>
             <tr>
               <td class="rpm-sub-cell">Asesmen Akhir</td>
-              <td ${ce}>${escapeHtml(d.asesmen?.akhir || '')}</td>
+              <td ${ed('asesmen.akhir')}>${escapeHtml(d.asesmen?.akhir || '')}</td>
             </tr>
           </table>
 
           <table class="rpm-sign-table">
             <tr>
               <td></td>
-              <td ${ce}>${escapeHtml(u.kota || '')}, ${escapeHtml(u.tanggal || '')}</td>
+              <td><span ${edProf('kota')}>${escapeHtml(u.kota || '')}</span>, <span ${edProf('tanggal')}>${escapeHtml(u.tanggal || '')}</span></td>
             </tr>
             <tr>
               <td>Mengetahui,<br/>Kepala Sekolah</td>
               <td><br/>Guru Mata Pelajaran</td>
             </tr>
             <tr>
-              <td style="padding-top:34pt;font-weight:700;text-decoration:underline;" ${ce}>${escapeHtml(u.namaKepsek || '')}</td>
-              <td style="padding-top:34pt;font-weight:700;text-decoration:underline;" ${ce}>${escapeHtml(u.namaGuru || '')}</td>
+              <td style="padding-top:34pt;font-weight:700;text-decoration:underline;" ${edProf('namaKepsek')}>${escapeHtml(u.namaKepsek || '')}</td>
+              <td style="padding-top:34pt;font-weight:700;text-decoration:underline;" ${edProf('namaGuru')}>${escapeHtml(u.namaGuru || '')}</td>
             </tr>
             <tr>
-              <td ${ce}>NIP. ${escapeHtml(u.nipKepsek || '-')}</td>
-              <td ${ce}>NIP. ${escapeHtml(u.nipGuru || '-')}</td>
+              <td>NIP. <span ${edProf('nipKepsek')}>${escapeHtml(u.nipKepsek || '-')}</span></td>
+              <td>NIP. <span ${edProf('nipGuru')}>${escapeHtml(u.nipGuru || '-')}</span></td>
             </tr>
           </table>
         </div>
@@ -6774,29 +6805,29 @@ ${JSON.stringify({ [componentKey]: getNestedValueByPath(freshAnalysis, component
         <div class="a4-sheet" data-appendix-id="lkpd">
           <div class="rpm-doc-title">LAMPIRAN 1 — ${escapeHtml(l1.judul || "LEMBAR KERJA PESERTA DIDIK")}</div>
           <table class="rpm-table">
-            <tr><td class="rpm-sub-cell" style="width:28%;">Judul Kegiatan</td><td colspan="4" style="font-weight:700;" ${ce}>${escapeHtml(l1.judul || '')}</td></tr>
+            <tr><td class="rpm-sub-cell" style="width:28%;">Judul Kegiatan</td><td colspan="4" style="font-weight:700;" ${ed('lampiran1.judul')}>${escapeHtml(l1.judul || '')}</td></tr>
             <tr><td class="rpm-sub-cell">Identitas</td><td colspan="4">Nama: ________________________ &nbsp;&nbsp; Kelas: __________ &nbsp;&nbsp; Kelompok: __________</td></tr>
-            <tr><td class="rpm-sub-cell">Tantangan</td><td colspan="4" ${ce}>${escapeHtml(l1.tantangan || '')}</td></tr>
-            <tr><td class="rpm-sub-cell">Kegiatan 1 — Prediksi</td><td colspan="4" ${ce}>${escapeHtml(l1.prediksiPrompt || '')}<br/><br/>Prediksi saya: __________________________________________________________________</td></tr>
-            <tr><td class="rpm-sub-cell">Kegiatan 2 — Eksplorasi</td><td colspan="4" ${ce}>${escapeHtml(l1.petunjukEksplorasi || '')}</td></tr>
+            <tr><td class="rpm-sub-cell">Tantangan</td><td colspan="4" ${ed('lampiran1.tantangan')}>${escapeHtml(l1.tantangan || '')}</td></tr>
+            <tr><td class="rpm-sub-cell">Kegiatan 1 — Prediksi</td><td colspan="4"><span ${ed('lampiran1.prediksiPrompt')}>${escapeHtml(l1.prediksiPrompt || '')}</span><br/><br/>Prediksi saya: __________________________________________________________________</td></tr>
+            <tr><td class="rpm-sub-cell">Kegiatan 2 — Eksplorasi</td><td colspan="4" ${ed('lampiran1.petunjukEksplorasi')}>${escapeHtml(l1.petunjukEksplorasi || '')}</td></tr>
             <tr>
-              ${(l1.tabelHeaders || []).map(h => `<th ${ce}>${escapeHtml(h)}</th>`).join('')}
+              ${(l1.tabelHeaders || []).map((h, i) => `<th ${ed(`lampiran1.tabelHeaders.${i}`)}>${escapeHtml(h)}</th>`).join('')}
             </tr>
-            ${(l1.tabelRows || []).map(r => `
+            ${(l1.tabelRows || []).map((r, i) => `
               <tr>
-                <td style="font-weight:600;" ${ce}>${escapeHtml(r)}</td>
+                <td style="font-weight:600;" ${ed(`lampiran1.tabelRows.${i}`)}>${escapeHtml(r)}</td>
                 <td></td><td></td><td></td><td></td>
               </tr>
             `).join('')}
             <tr>
               <td class="rpm-sub-cell">Kegiatan 3 — Menganalisis</td>
               <td colspan="4">
-                <ol class="rpm-list">${(l1.analisisQuestions || []).map(q => `<li ${ce}>${escapeHtml(q)}<br/>Jawaban: ______________________________________________________________</li>`).join('')}</ol>
+                <ol class="rpm-list">${(l1.analisisQuestions || []).map((q, i) => `<li><span ${ed(`lampiran1.analisisQuestions.${i}`)}>${escapeHtml(q)}</span><br/>Jawaban: ______________________________________________________________</li>`).join('')}</ol>
               </td>
             </tr>
             <tr>
               <td class="rpm-sub-cell">Kegiatan 4 — Menemukan Konsep</td>
-              <td colspan="4">${(l1.konsepItems || []).map(k => `<div ${ce}><strong>${escapeHtml(k)}:</strong> ____________________________________________________</div>`).join('')}</td>
+              <td colspan="4">${(l1.konsepItems || []).map((k, i) => `<div><strong ${ed(`lampiran1.konsepItems.${i}`)}>${escapeHtml(k)}</strong>: ____________________________________________________</div>`).join('')}</td>
             </tr>
             <tr>
               <td class="rpm-sub-cell">Kegiatan 5 — Merefleksi</td>
@@ -6814,15 +6845,15 @@ ${JSON.stringify({ [componentKey]: getNestedValueByPath(freshAnalysis, component
         <div class="a4-sheet" data-appendix-id="bahan">
           <div class="rpm-doc-title">LAMPIRAN 2 — BAHAN AJAR</div>
           <table class="rpm-table">
-            <tr><td class="rpm-sub-cell" style="width:26%;">Topik Materi</td><td colspan="3" style="font-weight:700;" ${ce}>${escapeHtml(l2.judulMateri || '')}</td></tr>
-            <tr><td class="rpm-sub-cell">Pengantar</td><td colspan="3" ${ce}>${escapeHtml(l2.pengantar || '')}</td></tr>
-            <tr><td class="rpm-sub-cell">Konsep Inti</td><td colspan="3" ${ce}>${escapeHtml(l2.konsepInti || '')}</td></tr>
-            <tr><td class="rpm-sub-cell">Prinsip Penerapan</td><td colspan="3" ${ce}>${escapeHtml(l2.prinsipPenerapan || '')}</td></tr>
+            <tr><td class="rpm-sub-cell" style="width:26%;">Topik Materi</td><td colspan="3" style="font-weight:700;" ${ed('lampiran2.judulMateri')}>${escapeHtml(l2.judulMateri || '')}</td></tr>
+            <tr><td class="rpm-sub-cell">Pengantar</td><td colspan="3" ${ed('lampiran2.pengantar')}>${escapeHtml(l2.pengantar || '')}</td></tr>
+            <tr><td class="rpm-sub-cell">Konsep Inti</td><td colspan="3" ${ed('lampiran2.konsepInti')}>${escapeHtml(l2.konsepInti || '')}</td></tr>
+            <tr><td class="rpm-sub-cell">Prinsip Penerapan</td><td colspan="3" ${ed('lampiran2.prinsipPenerapan')}>${escapeHtml(l2.prinsipPenerapan || '')}</td></tr>
             <tr>
-              ${(l2.tabelHeaders || []).map(h => `<th ${ce}>${escapeHtml(h)}</th>`).join('')}
+              ${(l2.tabelHeaders || []).map((h, i) => `<th ${ed(`lampiran2.tabelHeaders.${i}`)}>${escapeHtml(h)}</th>`).join('')}
             </tr>
-            ${(l2.tabelRows || []).map(row => `
-              <tr>${row.map(cell => `<td ${ce}>${escapeHtml(cell)}</td>`).join('')}</tr>
+            ${(l2.tabelRows || []).map((row, rIdx) => `
+              <tr>${row.map((cell, cIdx) => `<td ${ed(`lampiran2.tabelRows.${rIdx}.${cIdx}`)}>${escapeHtml(cell)}</td>`).join('')}</tr>
             `).join('')}
           </table>
         </div>
@@ -6833,15 +6864,15 @@ ${JSON.stringify({ [componentKey]: getNestedValueByPath(freshAnalysis, component
           <table class="rpm-table">
             <tr>
               <td class="rpm-sub-cell" style="width:28%;">A. Asesmen Awal</td>
-              <td><ol class="rpm-list">${(l3.asesmenAwal || []).map(q => `<li ${ce}>${escapeHtml(q)}</li>`).join('')}</ol></td>
+              <td><ol class="rpm-list">${(l3.asesmenAwal || []).map((q, i) => `<li ${ed(`lampiran3.asesmenAwal.${i}`)}>${escapeHtml(q)}</li>`).join('')}</ol></td>
             </tr>
             <tr>
               <td class="rpm-sub-cell">B. Asesmen Proses</td>
-              <td ${ce}>${escapeHtml(l3.asesmenProses || '')}</td>
+              <td ${ed('lampiran3.asesmenProses')}>${escapeHtml(l3.asesmenProses || '')}</td>
             </tr>
             <tr>
               <td class="rpm-sub-cell">C. Asesmen Akhir (Exit Ticket)</td>
-              <td><ol class="rpm-list">${(l3.asesmenAkhir || []).map(q => `<li ${ce}>${escapeHtml(q)}</li>`).join('')}</ol></td>
+              <td><ol class="rpm-list">${(l3.asesmenAkhir || []).map((q, i) => `<li ${ed(`lampiran3.asesmenAkhir.${i}`)}>${escapeHtml(q)}</li>`).join('')}</ol></td>
             </tr>
             <tr>
               <td class="rpm-sub-cell">D. Refleksi Pengalaman Belajar</td>
@@ -6867,13 +6898,13 @@ ${JSON.stringify({ [componentKey]: getNestedValueByPath(freshAnalysis, component
               <th>CAKAP (C)</th>
               <th>MAHIR (M)</th>
             </tr>
-            ${(l4.rubrikDpl || []).map(r => `
+            ${(l4.rubrikDpl || []).map((r, i) => `
               <tr>
-                <td style="font-weight:700;" ${ce}>${escapeHtml(r.aspek)}</td>
-                <td ${ce}>${escapeHtml(r.mb)}</td>
-                <td ${ce}>${escapeHtml(r.b)}</td>
-                <td ${ce}>${escapeHtml(r.c)}</td>
-                <td ${ce}>${escapeHtml(r.m)}</td>
+                <td style="font-weight:700;" ${ed(`lampiran4.rubrikDpl.${i}.aspek`)}>${escapeHtml(r.aspek)}</td>
+                <td ${ed(`lampiran4.rubrikDpl.${i}.mb`)}>${escapeHtml(r.mb)}</td>
+                <td ${ed(`lampiran4.rubrikDpl.${i}.b`)}>${escapeHtml(r.b)}</td>
+                <td ${ed(`lampiran4.rubrikDpl.${i}.c`)}>${escapeHtml(r.c)}</td>
+                <td ${ed(`lampiran4.rubrikDpl.${i}.m`)}>${escapeHtml(r.m)}</td>
               </tr>
             `).join('')}
           </table>
@@ -6928,7 +6959,7 @@ ${JSON.stringify({ [componentKey]: getNestedValueByPath(freshAnalysis, component
         </div>
         ${d.appendixManifest?.some(a=>a.id==="digital") ? `<div class="a4-sheet" data-appendix-id="digital"><div class="rpm-doc-title">LAMPIRAN 5 — PANDUAN AKTIVITAS DIGITAL/PID</div><p><strong>Aktivitas:</strong> ${escapeHtml(d.kerangka?.pemanfaatanDigital||l1.petunjukEksplorasi||"")}</p><p><strong>Langkah:</strong> Baca tujuan dan petunjuk; gunakan media; catat temuan; simpan bukti; hubungkan temuan dengan konsep.</p><p><strong>Bukti:</strong> ${escapeHtml(d.appendixManifest.find(a=>a.id==="digital")?.evidence||"Catatan temuan digital")}</p></div>` : ""}
       `;
-      const dynamicSheets=(d.lampiranDinamis||[]).map((a,i)=>`<div class="a4-sheet" data-appendix-id="dynamic"><div class="rpm-doc-title">LAMPIRAN ${i+1} — ${escapeHtml(a.judul)}</div><p><strong>Jenis:</strong> ${escapeHtml(a.jenis)}</p><p><strong>Tujuan:</strong> ${escapeHtml(a.tujuan)}</p>${a.activityRefs?.length?`<p><strong>Kegiatan yang didukung:</strong> ${escapeHtml(a.activityRefs.map(r=>`${r.fase||r.phase||""} ${r.nomor||r.number||""}`).join(", "))}</p>`:""}${a.instruksi?`<h3>Petunjuk</h3><p>${escapeHtml(a.instruksi)}</p>`:""}${a.stimulus?`<h3>Stimulus</h3><p>${escapeHtml(a.stimulus)}</p>`:""}${(a.bagian||[]).map(b=>`<h3>${escapeHtml(b.judul)}</h3><p>${escapeHtml(b.isi)}</p>${b.tabelHeaders?.length?`<table class="rpm-table"><tr>${b.tabelHeaders.map(h=>`<th>${escapeHtml(h)}</th>`).join("")}</tr>${(b.tabelRows||[]).map(row=>`<tr>${row.map(c=>`<td>${escapeHtml(c)}</td>`).join("")}</tr>`).join("")}</table>`:""}`).join("")}${a.pertanyaan?.length?`<h3>Pertanyaan/Tugas</h3><ol>${a.pertanyaan.map(q=>`<li>${escapeHtml(q)}<br><br>Jawaban: _________________________________________________</li>`).join("")}</ol>`:""}${a.kriteriaKeberhasilan?.length?`<h3>Kriteria Keberhasilan</h3><ul>${a.kriteriaKeberhasilan.map(q=>`<li>${escapeHtml(q)}</li>`).join("")}</ul>`:""}${a.bukti?`<p><strong>Bukti:</strong> ${escapeHtml(a.bukti)}</p>`:""}</div>`).join("");
+      const dynamicSheets=(d.lampiranDinamis||[]).map((a,i)=>`<div class="a4-sheet" data-appendix-id="dynamic"><div class="rpm-doc-title">LAMPIRAN ${i+1} — <span ${ed(`lampiranDinamis.${i}.judul`)}>${escapeHtml(a.judul)}</span></div><p><strong>Jenis:</strong> <span ${ed(`lampiranDinamis.${i}.jenis`)}>${escapeHtml(a.jenis)}</span></p><p><strong>Tujuan:</strong> <span ${ed(`lampiranDinamis.${i}.tujuan`)}>${escapeHtml(a.tujuan)}</span></p>${a.activityRefs?.length?`<p><strong>Kegiatan yang didukung:</strong> ${escapeHtml(a.activityRefs.map(r=>`${r.fase||r.phase||""} ${r.nomor||r.number||""}`).join(", "))}</p>`:""}${a.instruksi?`<h3>Petunjuk</h3><p ${ed(`lampiranDinamis.${i}.instruksi`)}>${escapeHtml(a.instruksi)}</p>`:""}${a.stimulus?`<h3>Stimulus</h3><p ${ed(`lampiranDinamis.${i}.stimulus`)}>${escapeHtml(a.stimulus)}</p>`:""}${(a.bagian||[]).map((b,bIdx)=>`<h3 ${ed(`lampiranDinamis.${i}.bagian.${bIdx}.judul`)}>${escapeHtml(b.judul)}</h3><p ${ed(`lampiranDinamis.${i}.bagian.${bIdx}.isi`)}>${escapeHtml(b.isi)}</p>${b.tabelHeaders?.length?`<table class="rpm-table"><tr>${b.tabelHeaders.map((h,hIdx)=>`<th ${ed(`lampiranDinamis.${i}.bagian.${bIdx}.tabelHeaders.${hIdx}`)}>${escapeHtml(h)}</th>`).join("")}</tr>${(b.tabelRows||[]).map((row,rIdx)=>`<tr>${row.map((c,cIdx)=>`<td ${ed(`lampiranDinamis.${i}.bagian.${bIdx}.tabelRows.${rIdx}.${cIdx}`)}>${escapeHtml(c)}</td>`).join("")}</tr>`).join("")}</table>`:""}`).join("")}${a.pertanyaan?.length?`<h3>Pertanyaan/Tugas</h3><ol>${a.pertanyaan.map((q,qIdx)=>`<li><span ${ed(`lampiranDinamis.${i}.pertanyaan.${qIdx}`)}>${escapeHtml(q)}</span><br><br>Jawaban: _________________________________________________</li>`).join("")}</ol>`:""}${a.kriteriaKeberhasilan?.length?`<h3>Kriteria Keberhasilan</h3><ul>${a.kriteriaKeberhasilan.map((q,kIdx)=>`<li ${ed(`lampiranDinamis.${i}.kriteriaKeberhasilan.${kIdx}`)}>${escapeHtml(q)}</li>`).join("")}</ul>`:""}${a.bukti?`<p><strong>Bukti:</strong> <span ${ed(`lampiranDinamis.${i}.bukti`)}>${escapeHtml(a.bukti)}</span></p>`:""}</div>`).join("");
       const dynamicMount=document.createElement("div"); dynamicMount.innerHTML=dynamicSheets; wrapper.appendChild(dynamicMount);
       const allowedAppendixIds = new Set((d.appendixManifest || []).map(a=>a.id));
       wrapper.querySelectorAll('[data-appendix-id]').forEach(node=>{ if(!allowedAppendixIds.has(node.dataset.appendixId)) node.remove(); });
@@ -7164,7 +7195,7 @@ ${JSON.stringify({ [componentKey]: getNestedValueByPath(freshAnalysis, component
               ]
             }),
 
-            ...(d.pedagogicalIntegrationAudit?.checks?.length ? [pBlock([new PageBreak(), pRun("PEDAGOGICAL INTEGRATION AUDIT (STATUS INTERNAL)", { bold: true, size: 20 })], { after: 40 }), new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: [new TableRow({ children: [makeCell("Komponen", { bold: true, fill: "F1F5F9" }), makeCell("Status", { bold: true, fill: "F1F5F9" }), makeCell("Catatan", { bold: true, fill: "F1F5F9" })] }), ...d.pedagogicalIntegrationAudit.checks.map(x=>new TableRow({ children: [makeCell(x.label), makeCell(x.status), makeCell(x.note||"")] }))] })] : []),
+            // Internal pedagogicalIntegrationAudit is intentionally excluded from exported .docx
             // LAMPIRAN 1 — LKPD
             ...(d.appendixManifest?.some(a=>a.id==="lkpd") ? [
 pBlock([new PageBreak(), pRun(`LAMPIRAN 1 — ${l1.judul || "LEMBAR KERJA PESERTA DIDIK"}`, { bold: true, size: 26 })], { align: AlignmentType.CENTER, after: 120 }),
