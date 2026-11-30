@@ -365,14 +365,14 @@
             <label for="loginGuruUsername" class="block text-xs font-bold text-[#526655] mb-1.5">Username / NIP Guru</label>
             <input type="text" id="loginGuruUsername" required autocomplete="username" placeholder="Masukkan username atau NIP Anda" class="w-full rounded-2xl border border-[#E2ECE5] bg-[#F6FBF7] focus:bg-white px-4 py-3 text-sm text-[#142615] focus:outline-none focus:ring-2 focus:ring-[#9BE564]" />
           <div class="flex items-center gap-1.5 mt-2">
-              <input type="checkbox" id="showGuruPwd" onchange="document.getElementById('loginGuruPassword').type = this.checked ? 'text' : 'password'" class="w-3.5 h-3.5 accent-[#65A30D] cursor-pointer" />
-              <label for="showGuruPwd" class="text-[11px] font-bold text-[#526655] cursor-pointer select-none">Tampilkan kata sandi</label>
-            </div>
 	</div>
           <div>
             <label for="loginGuruPassword" class="block text-xs font-bold text-[#526655] mb-1.5">Kata Sandi</label>
             <input type="password" id="loginGuruPassword" required autocomplete="current-password" placeholder="Masukkan kata sandi" class="w-full rounded-2xl border border-[#E2ECE5] bg-[#F6FBF7] focus:bg-white px-4 py-3 text-sm text-[#142615] focus:outline-none focus:ring-2 focus:ring-[#9BE564]" />
-          </div>
+             <input type="checkbox" id="showGuruPwd" onchange="document.getElementById('loginGuruPassword').type = this.checked ? 'text' : 'password'" class="w-3.5 h-3.5 accent-[#65A30D] cursor-pointer" />
+              <label for="showGuruPwd" class="text-[11px] font-bold text-[#526655] cursor-pointer select-none">Tampilkan kata sandi</label>
+            </div>
+	</div>
           <button type="submit" id="btnSubmitGuruLogin" class="w-full min-h-[48px] rounded-full bg-[#9BE564] hover:bg-[#88D94E] text-[#142615] font-extrabold text-sm shadow-xs transition flex items-center justify-center gap-2">
             <i data-lucide="log-in" class="w-4 h-4"></i>
             <span>Masuk Ruang Kerja Guru</span>
@@ -3705,7 +3705,7 @@ service cloud.firestore {
             }
 
             // Daftar model berurutan: otomatis pindah jika model tidak tersedia untuk key/akun ini.
-            const GEMINI_MODELS = ["gemini-3.1-flash", "gemini-3.1-pro-preview"];
+            const GEMINI_MODELS = ["gemini-1.5-flash", "gemini-1.5-pro"];
             let lastErr = null, text = "", usedModel = "";
             for (const model of GEMINI_MODELS) {
               const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(cfg.key)}`;
