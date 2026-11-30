@@ -3705,7 +3705,7 @@ service cloud.firestore {
             }
 
             // Daftar model berurutan: otomatis pindah jika model tidak tersedia untuk key/akun ini.
-            const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.8-flash"];
+            const GEMINI_MODELS = ["gemini-1.5-flash", "gemini-1.5-flash"];
             let lastErr = null, text = "", usedModel = "";
             for (const model of GEMINI_MODELS) {
               const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(cfg.key)}`;
